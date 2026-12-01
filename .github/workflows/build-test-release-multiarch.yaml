@@ -1482,7 +1482,7 @@ jobs:
 
       - name: 'Audit dependencies ${{ matrix.python-version }}'
         # yamllint disable-line rule:line-length
-        uses: lfreleng-actions/python-audit-action@8d65799880474362c993156b098062b80ede4043  # v0.6.6
+        uses: lfreleng-actions/python-audit-action@967511009f178adb97f69ff41f6d581812d128b1  # v0.6.8
         with:
           python_version: ${{ matrix.python-version }}
           path_prefix: ${{ inputs.path_prefix }}
