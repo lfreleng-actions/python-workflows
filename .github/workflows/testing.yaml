@@ -161,7 +161,9 @@ jobs:
   # runs tests/test-python-metadata.sh, which proves every workflow
   # takes its Python versions from one pinned python-metadata job,
   # hands python-build-action what that job read, and names the build
-  # artefact for python-audit-action.
+  # artefact for python-audit-action, and
+  # tests/test-setup-script-apt.sh, which proves every multi-arch job
+  # that runs setup_script switches APT to HTTPS first.
   grype-gate-wiring:
     name: 'Test: Grype gate wiring'
     runs-on: ubuntu-latest
@@ -227,6 +229,21 @@ jobs:
             exit 1
           fi
           echo "Python version source correct ✅" >> "$GITHUB_STEP_SUMMARY"
+
+      # The multi-arch legs run the consumer's setup_script, which
+      # installs packages; on a GitHub-hosted runner APT must be on
+      # HTTPS by then. The Multi-Arch leg runs the step; the script
+      # holds every job that runs the hook to it, with the condition
+      # and input a run on GitHub-hosted runners cannot show.
+      - name: 'Assert APT is on HTTPS before the setup script'
+        shell: bash
+        run: |
+          # Assert APT is on HTTPS before the setup script
+          if ! bash tests/test-setup-script-apt.sh; then
+            echo "Setup script APT wiring incorrect ❌" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Setup script APT wiring correct ✅" >> "$GITHUB_STEP_SUMMARY"
 
   # The workflows declare project_type: python, so a Python project
   # beside a higher-ranked marker file (here a package.json) still

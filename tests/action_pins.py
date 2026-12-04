@@ -109,6 +109,16 @@ def _problems(calls: list[Call], action: str, floor: tuple[int, int, int]) -> li
     return problems
 
 
+def _below(floor: tuple[int, int, int]) -> tuple[int, int, int]:
+    """Return a version below floor, which must be above v0.0.0."""
+    major, minor, patch = floor
+    if patch:
+        return major, minor, patch - 1
+    if minor:
+        return major, minor - 1, 0
+    return major - 1, 0, 0
+
+
 def check_pins(
     sources: dict[str, str], action: str, floor: tuple[int, int, int], compose: Compose
 ) -> list[str]:
@@ -135,7 +145,7 @@ def pin_self_tests(
     fresh, other = [digit * 40 for digit in "012" if digit * 40 != original.sha][:2]
     major = int(original.comment.removeprefix("# v").partition(".")[0])
     newer = f"# v{major + 1}.0.0"
-    older = f"# v{floor[0]}.{floor[1] - 1}.0"
+    older = "# v{}.{}.{}".format(*_below(floor))
 
     def rewrite(targets: list[Call], pin: str) -> list[str]:
         rewritten = sources.copy()

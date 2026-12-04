@@ -416,6 +416,20 @@ unblocks a caller at once, for example
 host into the organisation's list as the lasting fix, then drop the
 input.
 
+**Package mirrors on HTTPS.** Before a multi-arch job runs a
+consumer's `setup_script` on a GitHub-hosted Linux runner,
+`lfreleng-actions/apt-https-enforce-action` switches APT's sources to
+HTTPS and refreshes the package indexes, so the script reaches the
+Ubuntu mirrors on port 443. The organisation list has opened that
+port to the arm64 mirror (`ports.ubuntu.com`) since v0.19.0 and to the
+amd64 runner's first mirror (`azure.archive.ubuntu.com`) since
+v0.23.1, and the default `harden_runner_allowlist` is newer than both.
+A caller that passes its own `harden_runner_allowlist` needs one that
+opens the same. Setting the repository or organisation variable
+`APT_HTTP_FALLBACK` to `true` is the emergency switch: the action then
+falls back to plain HTTP when the HTTPS index refresh fails.
+A self-hosted runner keeps its operator's sources.
+
 **Audit trail.** The action records which list it loaded, and at which
 commit, in its `supplemental_source` and `supplemental_sha` outputs.
 For an unpinned list those outputs show what each run allowed.
