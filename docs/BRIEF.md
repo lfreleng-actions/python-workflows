@@ -348,11 +348,17 @@ callers for the publish-job pattern.
   them from `python-build`, whose embedded copy of
   `build-metadata-action` can resolve a different range, so the
   standard and multi-arch variants always agree on the Python versions
-  a project supports. `python-audit-action` embeds a copy too, and runs
-  it to name the artefact it downloads unless a workflow passes
+  a project supports. `python-build-action` runs that copy only when it
+  is not handed the project's metadata, so `python-metadata` also
+  publishes the project's name, version, versioning type and dynamic
+  provider, and every build passes them on. That job runs no
+  `setup_script`, so these, like the Python versions, describe the
+  project as committed. `python-audit-action` embeds a copy too, and
+  runs it to name the artefact it downloads unless a workflow passes
   `artefact_name`. All four do: the standard variants pass the output
   of the job whose upload the audit reads, and the multi-arch variants
-  the name each build leg uploads under.
+  the name each build leg uploads under. Each call of a workflow
+  therefore builds `build-metadata-action` once.
   `tests/test-python-metadata.sh` holds all four workflows to this.
 - **Downstream gating differs by intent.** Because `python-build` is a
   matrix (arch × version), gating tests/audit on its aggregate result
