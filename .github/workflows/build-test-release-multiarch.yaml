@@ -32,7 +32,10 @@
 #
 # Native pre-build steps (system packages, C builds) are supplied by the
 # consumer through the optional `setup_script` hook, which runs in every
-# matrixed job type after checkout and before the action.
+# matrixed job type after checkout and before the action. On a
+# GitHub-hosted Linux runner, each job first switches APT to HTTPS and
+# refreshes the package indexes; a self-hosted runner keeps its own
+# sources.
 #
 # Call this from a thin caller workflow on a tag push; see
 # examples/build-test-release-multiarch/ for both a plain GitHub-native
@@ -113,7 +116,9 @@ on:
       setup_script:
         description: >-
           Path to a committed setup script run after checkout in every
-          matrixed job (build/test/audit/sbom). Empty = skip.
+          matrixed job (build/test/audit/sbom). Empty = skip. On a
+          GitHub-hosted Linux runner the script finds APT's sources on
+          HTTPS and its package indexes fresh.
         required: false
         type: string
         default: ''
@@ -1015,6 +1020,17 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
+      # GitHub's Ubuntu runners point APT at plain HTTP. Switch it to
+      # HTTPS before the consumer's script installs packages. A
+      # self-hosted runner keeps its operator's sources: a site mirror
+      # or caching proxy may serve HTTP alone.
+      - name: 'Enforce HTTPS for APT'
+        # yamllint disable-line rule:line-length
+        if: inputs.setup_script != '' && runner.os == 'Linux' && runner.environment == 'github-hosted'
+        # yamllint disable-line rule:line-length
+        uses: lfreleng-actions/apt-https-enforce-action@107838afeb79d37aeddb2b7f227f80f51df25180  # v0.0.1
+        with:
+          http_fallback_override: ${{ vars.APT_HTTP_FALLBACK }}
       - name: 'Validate setup script path'
         if: inputs.setup_script != ''
         id: setup-script-check
@@ -1366,6 +1382,14 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
+      # Switch APT to HTTPS first; see the python-build job
+      - name: 'Enforce HTTPS for APT'
+        # yamllint disable-line rule:line-length
+        if: inputs.setup_script != '' && runner.os == 'Linux' && runner.environment == 'github-hosted'
+        # yamllint disable-line rule:line-length
+        uses: lfreleng-actions/apt-https-enforce-action@107838afeb79d37aeddb2b7f227f80f51df25180  # v0.0.1
+        with:
+          http_fallback_override: ${{ vars.APT_HTTP_FALLBACK }}
       - name: 'Validate setup script path'
         if: inputs.setup_script != ''
         id: setup-script-check
@@ -1476,6 +1500,14 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
+      # Switch APT to HTTPS first; see the python-build job
+      - name: 'Enforce HTTPS for APT'
+        # yamllint disable-line rule:line-length
+        if: inputs.setup_script != '' && runner.os == 'Linux' && runner.environment == 'github-hosted'
+        # yamllint disable-line rule:line-length
+        uses: lfreleng-actions/apt-https-enforce-action@107838afeb79d37aeddb2b7f227f80f51df25180  # v0.0.1
+        with:
+          http_fallback_override: ${{ vars.APT_HTTP_FALLBACK }}
       - name: 'Validate setup script path'
         if: inputs.setup_script != ''
         id: setup-script-check
@@ -1569,6 +1601,14 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
 
+      # Switch APT to HTTPS first; see the python-build job
+      - name: 'Enforce HTTPS for APT'
+        # yamllint disable-line rule:line-length
+        if: inputs.setup_script != '' && runner.os == 'Linux' && runner.environment == 'github-hosted'
+        # yamllint disable-line rule:line-length
+        uses: lfreleng-actions/apt-https-enforce-action@107838afeb79d37aeddb2b7f227f80f51df25180  # v0.0.1
+        with:
+          http_fallback_override: ${{ vars.APT_HTTP_FALLBACK }}
       - name: 'Validate setup script path'
         if: inputs.setup_script != ''
         id: setup-script-check

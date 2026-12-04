@@ -172,6 +172,18 @@ source of truth.
   script idempotency (system-package installs are a prerequisite to the
   native compile).
 - `setup_script` is **multi-arch only**; the standard workflow stays clean.
+- **APT over HTTPS first.** Immediately before the script is validated,
+  each of the four jobs runs `lfreleng-actions/apt-https-enforce-action`,
+  which switches APT's sources to HTTPS and refreshes the package
+  indexes. A consumer cannot add that step to this repository's jobs,
+  and package signatures do not stop an on-path replay of a stale,
+  signed index over HTTP. The step runs only when `setup_script` is set,
+  on Linux, on a GitHub-hosted runner: those images carry APT, password-less
+  `sudo` and a CA store, while a self-hosted runner keeps its operator's
+  sources, since a site mirror or caching proxy may serve HTTP alone.
+  The organisation's `APT_HTTP_FALLBACK` variable passes through as
+  `http_fallback_override`, the emergency switch back to HTTP.
+  `tests/test-setup-script-apt.sh` holds this wiring.
 - python-nss-ng's currently-inline NSS/NSPR steps will be extracted to a
   committed script (e.g. `.github/scripts/setup-nss.sh`) via a separate
   draft PR (see Delivery).
