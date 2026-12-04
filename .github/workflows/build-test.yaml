@@ -1010,6 +1010,10 @@ jobs:
           permit_fail: ${{ inputs.audit_permit_fail }}
           ignore_vulns: ${{ inputs.audit_ignore_vulns }}
           config: ${{ inputs.audit_allow_list_config }}
+          # The name python-build uploaded the artefact under. Left to
+          # find one, the action builds and runs its own copy of
+          # build-metadata-action in every leg.
+          artefact_name: ${{ needs.python-build.outputs.artefact_name }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
   sbom:

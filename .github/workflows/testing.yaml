@@ -127,7 +127,8 @@ jobs:
       grype_dependency_ecosystems: 'docker'
 
   # A whole-workflow build of a Python project beside a package.json.
-  # The build, audit and metadata jobs must all resolve the same project.
+  # The build and metadata jobs must resolve the same project, and the
+  # audit legs must find the artefact the build uploaded.
   mixed-markers:
     name: 'Fixture (mixed-markers)'
     permissions:
@@ -158,7 +159,8 @@ jobs:
   # tests/test-grype-sbom-binding.sh proves the scan reads its own
   # call's artefact. Both scripts run as pre-commit hooks. The job also
   # runs tests/test-python-metadata.sh, which proves every workflow
-  # takes its Python versions from one pinned python-metadata job.
+  # takes its Python versions from one pinned python-metadata job and
+  # names the build artefact for python-audit-action.
   grype-gate-wiring:
     name: 'Test: Grype gate wiring'
     runs-on: ubuntu-latest
@@ -212,6 +214,8 @@ jobs:
       # versions a project supports, so all four workflows resolve them
       # through the same pinned build-metadata-action call, and nothing
       # reads them from python-build-action's embedded copy.
+      # python-audit-action embeds a copy too, which it runs only when
+      # it is not told its artefact's name; every workflow tells it.
       - name: 'Assert the Python versions come from python-metadata'
         shell: bash
         run: |

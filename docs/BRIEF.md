@@ -348,8 +348,12 @@ callers for the publish-job pattern.
   them from `python-build`, whose embedded copy of
   `build-metadata-action` can resolve a different range, so the
   standard and multi-arch variants always agree on the Python versions
-  a project supports. `tests/test-python-metadata.sh` holds all four
-  workflows to this.
+  a project supports. `python-audit-action` embeds a copy too, and runs
+  it to name the artefact it downloads unless a workflow passes
+  `artefact_name`. All four do: the standard variants pass the output
+  of the job whose upload the audit reads, and the multi-arch variants
+  the name each build leg uploads under.
+  `tests/test-python-metadata.sh` holds all four workflows to this.
 - **Downstream gating differs by intent.** Because `python-build` is a
   matrix (arch × version), gating tests/audit on its aggregate result
   would skip the whole downstream matrix when any one cell fails. The

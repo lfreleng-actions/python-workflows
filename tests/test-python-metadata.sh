@@ -20,6 +20,12 @@
 # the check must catch and expects each mutant to fail, so a check that
 # silently passes everything fails here too.
 #
+# python-audit-action embeds a copy of build-metadata-action too, and
+# runs it to name the artefact it downloads unless it is given the
+# name. The script holds every call to passing artefact_name: in the
+# standard workflows the output of the job whose upload the audit
+# reads, in the multi-arch workflows a name a build leg uploads under.
+#
 # testing.yaml runs the same step on tests/fixtures/mixed-markers, a
 # Python project beside a package.json. The script holds that step to
 # the workflows' pin, version comment and with: block, bar
@@ -65,6 +71,7 @@ METADATA = "lfreleng-actions/build-metadata-action"
 METADATA_FLOOR = (0, 13, 2)
 BUILD = "lfreleng-actions/python-build-action"
 SBOM = "lfreleng-actions/sbom-action"
+AUDIT = "lfreleng-actions/python-audit-action"
 # Split so a workflow running this script leaves the expressions
 # unexpanded
 OPEN = "$" + "{{ "
@@ -108,6 +115,13 @@ WORKFLOWS = {
         OPEN + f"fromJson(needs.{JOB}.outputs.versions_json)" + CLOSE),
 }
 STANDARD = ("build-test.yaml", "build-test-release.yaml")
+# The job whose artefact_name output names the upload the audit reads:
+# python-build, or in the release variant attest-sign, which replaces
+# that upload under the same name once signed.
+ARTEFACT_JOB = {
+    "build-test.yaml": "python-build",
+    "build-test-release.yaml": "attest-sign",
+}
 TESTING = "testing.yaml"
 FIXTURE_WITH = {**METADATA_WITH,
                 "path_prefix": "tests/fixtures/mixed-markers"}
@@ -236,11 +250,46 @@ def check_consumers(name, doc, problems):
         problems.append(f"no job calls {BUILD}")
 
 
+def audit_steps(doc):
+    return [(job_id, step) for job_id, job in (doc.get("jobs") or {}).items()
+            for step in steps_using(job, AUDIT)]
+
+
+def check_audit(name, doc, problems):
+    jobs = doc.get("jobs") or {}
+    calls = audit_steps(doc)
+    if not calls:
+        problems.append(f"no job calls {AUDIT}")
+    source = ARTEFACT_JOB.get(name)
+    uploads = {(step.get("with") or {}).get("artefact_name")
+               for job in jobs.values() for step in steps_using(job, BUILD)}
+    for job_id, step in calls:
+        where = f"jobs.{job_id}"
+        passed = (step.get("with") or {}).get("artefact_name")
+        if not passed:
+            problems.append(f"{where} passes {AUDIT} no artefact_name, so "
+                            f"the action runs its own copy of {METADATA}")
+        elif source is None:
+            if passed not in uploads:
+                problems.append(f"{where} passes {AUDIT} artefact_name "
+                                f"{passed!r}, a name no {BUILD} step is "
+                                "passed")
+        else:
+            expected = OPEN + f"needs.{source}.outputs.artefact_name" + CLOSE
+            if passed != expected:
+                problems.append(f"{where} passes {AUDIT} artefact_name "
+                                f"{passed!r}, expected {expected!r}")
+            elif source not in needs_of(jobs[job_id]):
+                problems.append(f"{where} reads {source} but does not "
+                                "need it")
+
+
 def check(name, doc):
     """Return the list of problems in one workflow."""
     problems = []
     check_metadata_job(name, doc, problems)
     check_consumers(name, doc, problems)
+    check_audit(name, doc, problems)
     return problems
 
 
@@ -400,6 +449,37 @@ def mutants(name, doc):
             OPEN + "needs.python-build.outputs.build_python_version" + CLOSE)
     yield doc_only("stray read of python-build's build version",
                    stray_output)
+
+    def audit_call_dropped(d):
+        for job_id, step in audit_steps(d):
+            d["jobs"][job_id]["steps"].remove(step)
+    yield doc_only("python-audit-action call dropped", audit_call_dropped)
+
+    def audit_name_dropped(d):
+        for _, step in audit_steps(d):
+            del step["with"]["artefact_name"]
+    yield doc_only("audit artefact_name dropped", audit_name_dropped)
+
+    def audit_name_empty(d):
+        for _, step in audit_steps(d):
+            step["with"]["artefact_name"] = ""
+    yield doc_only("audit artefact_name empty", audit_name_empty)
+
+    def audit_name_from_metadata(d):
+        for _, step in audit_steps(d):
+            step["with"]["artefact_name"] = (
+                OPEN + f"needs.{JOB}.outputs.project_name" + CLOSE)
+    yield doc_only("audit artefact_name read from python-metadata",
+                   audit_name_from_metadata)
+
+    if name in ARTEFACT_JOB:
+        def audit_needs_dropped(d):
+            for job_id, _ in audit_steps(d):
+                job = d["jobs"][job_id]
+                job["needs"] = [n for n in needs_of(job)
+                                if n != ARTEFACT_JOB[name]]
+        yield doc_only("audit does not need the job that names its artefact",
+                       audit_needs_dropped)
 
     if name in STANDARD:
         def drop_check(d):
