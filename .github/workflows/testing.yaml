@@ -127,8 +127,8 @@ jobs:
       grype_dependency_ecosystems: 'docker'
 
   # A whole-workflow build of a Python project beside a package.json.
-  # The build and metadata jobs must resolve the same project, and the
-  # audit legs must find the artefact the build uploaded.
+  # The metadata job must read the Python project, the build must name
+  # its artefact after it, and the audit legs must find that artefact.
   mixed-markers:
     name: 'Fixture (mixed-markers)'
     permissions:
@@ -159,8 +159,9 @@ jobs:
   # tests/test-grype-sbom-binding.sh proves the scan reads its own
   # call's artefact. Both scripts run as pre-commit hooks. The job also
   # runs tests/test-python-metadata.sh, which proves every workflow
-  # takes its Python versions from one pinned python-metadata job and
-  # names the build artefact for python-audit-action.
+  # takes its Python versions from one pinned python-metadata job,
+  # hands python-build-action what that job read, and names the build
+  # artefact for python-audit-action.
   grype-gate-wiring:
     name: 'Test: Grype gate wiring'
     runs-on: ubuntu-latest
@@ -213,9 +214,10 @@ jobs:
       # The standard and multi-arch legs must agree on the Python
       # versions a project supports, so all four workflows resolve them
       # through the same pinned build-metadata-action call, and nothing
-      # reads them from python-build-action's embedded copy.
-      # python-audit-action embeds a copy too, which it runs only when
-      # it is not told its artefact's name; every workflow tells it.
+      # reads them from python-build-action's embedded copy. That copy
+      # runs only when the action is not handed the project's metadata,
+      # and python-audit-action's only when it is not told its
+      # artefact's name; every workflow hands over both.
       - name: 'Assert the Python versions come from python-metadata'
         shell: bash
         run: |
@@ -232,7 +234,7 @@ jobs:
   # fixture; tests/test-python-metadata.sh holds the step to the
   # workflows' pin and with: block, bar path_prefix. The
   # mixed-markers fixture leg below runs the whole workflow and proves
-  # python-build-action makes the same declared-type call.
+  # the build names its artefact from that step's reading.
   python-metadata-fixture:
     name: 'Test: Declared Python project type'
     runs-on: ubuntu-latest

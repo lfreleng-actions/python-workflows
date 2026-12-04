@@ -26,6 +26,12 @@
 # standard workflows the output of the job whose upload the audit
 # reads, in the multi-arch workflows a name a build leg uploads under.
 #
+# python-build-action embeds a copy as well, and runs it unless it is
+# given the project's metadata. The script holds python-metadata to
+# publishing the name, version, versioning type and dynamic provider,
+# every python-build-action call to passing them on, and the action's
+# pin to a release that takes them.
+#
 # testing.yaml runs the same step on tests/fixtures/mixed-markers, a
 # Python project beside a package.json. The script holds that step to
 # the workflows' pin, version comment and with: block, bar
@@ -70,6 +76,9 @@ METADATA = "lfreleng-actions/build-metadata-action"
 # This release resolves the Python matrix from live release data.
 METADATA_FLOOR = (0, 13, 2)
 BUILD = "lfreleng-actions/python-build-action"
+# From this release the action takes the project's metadata as inputs;
+# an older one ignores them and reads the project itself.
+BUILD_FLOOR = (2, 2, 0)
 SBOM = "lfreleng-actions/sbom-action"
 AUDIT = "lfreleng-actions/python-audit-action"
 # Split so a workflow running this script leaves the expressions
@@ -93,6 +102,15 @@ BUILD_VERSION_OUTPUT = (OPEN + f"steps.{STEP_ID}.outputs.python_build_version"
 MATRIX_SOURCE = OPEN + f"steps.{STEP_ID}.outputs.python_matrix_json" + CLOSE
 FALLBACK = OPEN + f"steps.{STEP_ID}.outputs.python_requires_python_fallback" + CLOSE
 LEG_VERSION = OPEN + "matrix.python-version" + CLOSE
+# python-build-action input -> (the python-metadata output that carries
+# it, the build-metadata-action output that output publishes)
+BUILD_METADATA = {
+    "project_name": ("project_name", "project_name"),
+    "project_version": ("project_version", "project_version"),
+    "python_versioning_type": ("versioning_type", "python_versioning_type"),
+    "python_dynamic_provider": ("dynamic_provider",
+                                "python_dynamic_provider"),
+}
 # Read from python-build, these would bypass the pinned metadata
 RETIRED = re.compile(
     r"needs\s*\.\s*python-build\s*\.\s*outputs\s*\.\s*"
@@ -190,6 +208,11 @@ def check_metadata_job(name, doc, problems):
                         f"{BUILD_VERSION_OUTPUT!r}")
     if matrix_output not in outputs:
         problems.append(f"{where} has no {matrix_output} output")
+    for output, source in BUILD_METADATA.values():
+        expected = OPEN + f"steps.{STEP_ID}.outputs.{source}" + CLOSE
+        if outputs.get(output) != expected:
+            problems.append(f"{where} output {output} is "
+                            f"{outputs.get(output)!r}, expected {expected!r}")
     later = job["steps"][job["steps"].index(step) + 1:]
     warns = [s for s in later if env_reads(s, FALLBACK)
              and "::warning::" in str(s.get("run", ""))]
@@ -245,6 +268,14 @@ def check_consumers(name, doc, problems):
                     problems.append(f"{where} passes {action} python_version "
                                     f"{version!r}, expected one of "
                                     f"{sorted(allowed)}")
+        for step in steps_using(job, BUILD):
+            passed = step.get("with") or {}
+            for key, (output, _) in BUILD_METADATA.items():
+                expected = OPEN + f"needs.{JOB}.outputs.{output}" + CLOSE
+                if passed.get(key) != expected:
+                    problems.append(f"{where} passes {BUILD} {key} "
+                                    f"{passed.get(key)!r}, expected "
+                                    f"{expected!r}")
     builds = [j for j, job in jobs.items() if steps_using(job, BUILD)]
     if not builds:
         problems.append(f"no job calls {BUILD}")
@@ -450,6 +481,25 @@ def mutants(name, doc):
     yield doc_only("stray read of python-build's build version",
                    stray_output)
 
+    for key, (output, _) in BUILD_METADATA.items():
+        def output_dropped(d, output=output):
+            del d["jobs"][JOB]["outputs"][output]
+        yield doc_only(f"{output} output dropped", output_dropped)
+
+        def input_dropped(d, key=key):
+            del build_step(d)["with"][key]
+        yield doc_only(f"python-build-action {key} dropped", input_dropped)
+
+    def output_rebound(d):
+        d["jobs"][JOB]["outputs"]["project_name"] = (
+            OPEN + f"steps.{STEP_ID}.outputs.python_package_name" + CLOSE)
+    yield doc_only("project_name output rebound", output_rebound)
+
+    def input_literal(d):
+        build_step(d)["with"]["python_versioning_type"] = "static"
+    yield doc_only("python-build-action python_versioning_type literal",
+                   input_literal)
+
     def audit_call_dropped(d):
         for job_id, step in audit_steps(d):
             d["jobs"][job_id]["steps"].remove(step)
@@ -552,14 +602,15 @@ else:
         print(f"Mutants of {TESTING} caught: {caught}/{total}")
         failures += total - caught
 
-pin_problems = check_pins(sources, METADATA, METADATA_FLOOR, compose)
-if not pin_problems and not failures:
-    pin_problems = pin_self_tests(sources, METADATA, METADATA_FLOOR, compose)
-    if not pin_problems:
-        print(f"{METADATA} pin self-tests passed")
-for problem in pin_problems:
-    print(f"::error::{problem}")
-failures += len(pin_problems)
+for action, floor in ((METADATA, METADATA_FLOOR), (BUILD, BUILD_FLOOR)):
+    pin_problems = check_pins(sources, action, floor, compose)
+    if not pin_problems and not failures:
+        pin_problems = pin_self_tests(sources, action, floor, compose)
+        if not pin_problems:
+            print(f"{action} pin self-tests passed")
+    for problem in pin_problems:
+        print(f"::error::{problem}")
+    failures += len(pin_problems)
 if failures:
     print(f"{failures} problem(s) in the Python metadata contract ❌")
     sys.exit(1)

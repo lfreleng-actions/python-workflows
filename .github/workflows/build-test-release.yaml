@@ -737,6 +737,12 @@ jobs:
       # project supports.
       # yamllint disable-line rule:line-length
       build_version: ${{ steps.metadata.outputs.python_build_version }}
+      # The rest of what python-build-action needs to know, handed to it
+      # so that it does not read the project a second time
+      project_name: ${{ steps.metadata.outputs.project_name }}
+      project_version: ${{ steps.metadata.outputs.project_version }}
+      versioning_type: ${{ steps.metadata.outputs.python_versioning_type }}
+      dynamic_provider: ${{ steps.metadata.outputs.python_dynamic_provider }}
     permissions:
       contents: read
     timeout-minutes: 5
@@ -899,11 +905,19 @@ jobs:
       - name: 'Build Python project'
         id: python-build
         # yamllint disable-line rule:line-length
-        uses: lfreleng-actions/python-build-action@05eb59a05bf55096f2626f45220d3dc947c0a263  # v2.1.7
+        uses: lfreleng-actions/python-build-action@f9b59b469fad010f7ab417ebc689fd6583ed5c22  # v2.2.0
         with:
           path_prefix: ${{ inputs.path_prefix }}
           # The newest version in the matrix python-metadata resolved
           python_version: ${{ needs.python-metadata.outputs.build_version }}
+          # What python-metadata read. Given it, the action does not
+          # build and run its own copy of build-metadata-action.
+          project_name: ${{ needs.python-metadata.outputs.project_name }}
+          project_version: ${{ needs.python-metadata.outputs.project_version }}
+          # yamllint disable-line rule:line-length
+          python_versioning_type: ${{ needs.python-metadata.outputs.versioning_type }}
+          # yamllint disable-line rule:line-length
+          python_dynamic_provider: ${{ needs.python-metadata.outputs.dynamic_provider }}
           build_formats: ${{ inputs.build_formats || 'both' }}
           tox_build: ${{ inputs.tox_build }}
           # attest-sign does both, away from the project's build code
