@@ -76,9 +76,10 @@ METADATA = "lfreleng-actions/build-metadata-action"
 # This release resolves the Python matrix from live release data.
 METADATA_FLOOR = (0, 13, 2)
 BUILD = "lfreleng-actions/python-build-action"
-# From this release the action takes the project's metadata as inputs;
-# an older one ignores them and reads the project itself.
-BUILD_FLOOR = (2, 2, 0)
+# From this release the action holds a pushed tag to the version it is
+# handed; an older one reads the project again for that, with two
+# further actions.
+BUILD_FLOOR = (2, 2, 1)
 SBOM = "lfreleng-actions/sbom-action"
 AUDIT = "lfreleng-actions/python-audit-action"
 # Split so a workflow running this script leaves the expressions
@@ -93,7 +94,9 @@ METADATA_WITH = {
     "project_type": "python",
     "output_format": "summary",
     "include_environment": True,
-    "use_version_extract": True,
+    # The declared version alone: python-build-action holds a pushed tag
+    # to it, and a detected version would be that tag
+    "use_version_extract": False,
     "verbose": True,
 }
 BUILD_VERSION = OPEN + f"needs.{JOB}.outputs.build_version" + CLOSE
@@ -358,6 +361,10 @@ def testing_mutants(doc):
         step(d)["with"]["verbose"] = False
     yield doc_only("with: input changed", change_input)
 
+    def detect_version(d):
+        step(d)["with"]["use_version_extract"] = True
+    yield doc_only("with: version detection on", detect_version)
+
     def add_input(d):
         step(d)["with"]["python_version"] = "3.12"
     yield doc_only("with: input added", add_input)
@@ -407,6 +414,10 @@ def mutants(name, doc):
     def drop_input(d):
         del metadata_step(d)["with"]["use_version_extract"]
     yield doc_only("with: input dropped", drop_input)
+
+    def detect_version(d):
+        metadata_step(d)["with"]["use_version_extract"] = True
+    yield doc_only("with: version detection on", detect_version)
 
     def drop_project_type(d):
         del metadata_step(d)["with"]["project_type"]

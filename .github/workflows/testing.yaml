@@ -268,7 +268,7 @@ jobs:
           project_type: python
           output_format: summary
           include_environment: true
-          use_version_extract: true
+          use_version_extract: false
           verbose: true
 
       - name: 'Assert the fixture reads as its Python project'
@@ -299,6 +299,25 @@ jobs:
           fi
           echo "Declared Python project type honoured ✅" \
             >> "$GITHUB_STEP_SUMMARY"
+
+      # With version detection off the step still reports the version
+      # the project declares. python-build-action holds a pushed tag to
+      # it, so the release of a statically versioned project rests on it
+      - name: 'Assert the fixture reports its declared version'
+        shell: bash
+        env:
+          PROJECT_VERSION: ${{ steps.metadata.outputs.project_version }}
+          EXPECTED_VERSION: '0.0.1'
+        run: |
+          # Assert the fixture reports its declared version
+          set -euo pipefail
+          if [ "${PROJECT_VERSION}" != "${EXPECTED_VERSION}" ]; then
+            echo "::error::project_version is '${PROJECT_VERSION}'," \
+              "expected '${EXPECTED_VERSION}'"
+            echo "Declared version not reported ❌" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Declared version reported ✅" >> "$GITHUB_STEP_SUMMARY"
 
   mixed-markers-assert:
     name: 'Test: Mixed markers build artefact name'

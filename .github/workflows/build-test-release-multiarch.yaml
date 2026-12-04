@@ -864,7 +864,10 @@ jobs:
           project_type: python
           output_format: summary
           include_environment: true
-          use_version_extract: true
+          # The version the project declares, or none: on a tag push
+          # python-build-action holds the tag to it, and a detected
+          # version would be that tag
+          use_version_extract: false
           verbose: true
 
       # Extract the bare version list from the build-metadata matrix
@@ -1036,7 +1039,7 @@ jobs:
       - name: 'Build Python project ${{ matrix.python-version }}'
         id: python-build
         # yamllint disable-line rule:line-length
-        uses: lfreleng-actions/python-build-action@f9b59b469fad010f7ab417ebc689fd6583ed5c22  # v2.2.0
+        uses: lfreleng-actions/python-build-action@3225e9a582af8d11db6e5053c5c725f681319f70  # v2.2.1
         with:
           # yamllint disable-line rule:line-length
           artefact_name: dist-${{ matrix.target.arch }}-py${{ matrix.python-version }}
