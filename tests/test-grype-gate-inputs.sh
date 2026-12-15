@@ -13,7 +13,6 @@
 # They expose grype_gate_when and the detection inputs. The release
 # workflows take the same policy inputs, call the same metadata
 # action, pass gate-when 'always' and never detect. Every workflow
-# pins the metadata action to one shared commit SHA. Every workflow
 # validates the Grype inputs in gerrit-validate by calling
 # grype-scan-action in validate-only mode with the scan step's own
 # with: block, so a typo fails in seconds rather than after the build;
@@ -22,8 +21,8 @@
 #
 # repository-metadata-action's own suite proves what it detects, and
 # grype-scan-action's proves what validate-only rejects; this script
-# proves the wiring around them: the shared pins and the detection
-# inputs, the checkout depth detection needs, the job output and its
+# proves the wiring around them: the detection inputs, the checkout
+# depth detection needs, the job output and its
 # guarded hand-off, that the retired sbom-job detection and its
 # sidecar are gone, that every policy input exists with the agreed
 # default and reaches the scan, and the validate-only contract: one
@@ -59,26 +58,16 @@ trap 'rm -rf "${scratch}"' EXIT
 # Static checks over the four workflows. Writes the shared detection
 # validation step body to the scratch directory for the second half.
 # '-I' keeps the working directory off sys.path.
-python3 -IB - "${workflows}" "${scratch}" "${script_dir}" <<'PYEOF'
+python3 -IB - "${workflows}" "${scratch}" <<'PYEOF'
 import copy
 import pathlib
 import re
 import sys
-from functools import partial
 
 import yaml
 
-sys.path.insert(0, sys.argv[3])
-from action_pins import check_pins, pin_self_tests
-
-compose = partial(yaml.compose, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
-
 METADATA = "lfreleng-actions/repository-metadata-action"
-# A full commit SHA; a tag or a short SHA can move or collide
-FULL_SHA = re.compile(r"[0-9a-f]{40}")
 GRYPE = "lfreleng-actions/grype-scan-action"
-# The policy wiring relies on the action's validate-only mode.
-GRYPE_FLOOR = (0, 6, 2)
 # The detection wiring this replaced: none of it may come back
 RETIRED = (
     "lfreleng-actions/dependency-change-action",
@@ -259,28 +248,8 @@ def check_consumer(doc, problems):
                         "failure skips the scan")
 
 
-def metadata_pin(doc):
-    """Return the ref the metadata step pins, or None without one."""
-    job = (doc.get("jobs") or {}).get(METADATA_JOB) or {}
-    meta = step(job.get("steps") or [], "id", METADATA_STEP)
-    if meta is None or uses_name(meta) != METADATA:
-        return None
-    return str(meta.get("uses", "")).partition("@")[2]
-
-
-def check_shared_pin(pins):
-    """Return (name, problem) for each workflow when the metadata
-    calls in pins, workflow name -> ref, pin more than one ref."""
-    distinct = set(pins.values())
-    if len(distinct) < 2:
-        return []
-    return [(name, f"jobs.{METADATA_JOB} pins {METADATA}@{pin!r}; the "
-             f"workflows pin {len(distinct)} different refs, expected one")
-            for name, pin in pins.items()]
-
-
 def check_metadata(name, doc, problems):
-    """Every workflow pins the metadata action; verify lanes detect."""
+    """Every workflow calls the metadata action; verify lanes detect."""
     job = (doc.get("jobs") or {}).get(METADATA_JOB)
     if job is None:
         problems.append(f"has no {METADATA_JOB} job")
@@ -291,10 +260,6 @@ def check_metadata(name, doc, problems):
         problems.append(f"jobs.{METADATA_JOB} has no {METADATA_STEP} step "
                         f"using {METADATA}")
         return
-    pin = metadata_pin(doc)
-    if not FULL_SHA.fullmatch(pin):
-        problems.append(f"jobs.{METADATA_JOB} pins {METADATA}@{pin!r}, "
-                        "expected a full commit SHA")
     given = meta.get("with") or {}
     output = (job.get("outputs") or {}).get(VERDICT)
     if name in RELEASE:
@@ -500,12 +465,6 @@ def mutants(doc):
     d = copy.deepcopy(doc)
     scan(d)["with"]["dependency-change-manifest"] = "dependency-change.json"
     yield "sidecar manifest read again", d
-    d = copy.deepcopy(doc)
-    meta(d)["uses"] = f"{METADATA}@v0.5.5"
-    yield "repository-metadata-action pinned to a tag", d
-    d = copy.deepcopy(doc)
-    meta(d)["uses"] = f"{METADATA}@{metadata_pin(doc)[:7]}"
-    yield "repository-metadata-action pinned to a short SHA", d
     for key in METADATA_WITH:
         d = copy.deepcopy(doc)
         del meta(d)["with"][key]
@@ -636,20 +595,16 @@ failures = 0
 # Workflows with at least one problem, for the summary
 failed = set()
 reference = None
-pins = {}
-sources = {}
+loaded = {}
 for name in VERIFY + RELEASE:
     if not (root / name).is_file():
         print(f"::error::{root / name} is missing")
         failures += 1
         failed.add(name)
         continue
-    sources[name] = (root / name).read_text(encoding="utf-8")
-    doc = yaml.safe_load(sources[name])
+    doc = yaml.safe_load((root / name).read_text(encoding="utf-8"))
+    loaded[name] = doc
     problems = check_doc(name, doc, reference)
-    pin = metadata_pin(doc)
-    if pin is not None:
-        pins[name] = pin
     if name == VERIFY[0]:
         found = check_validation(name, doc, None, [])
         if None in found.values():
@@ -665,16 +620,8 @@ for name in VERIFY + RELEASE:
         failures += 1
         failed.add(name)
         print(f"::error file={root / name}::{problem}")
-for name, problem in check_shared_pin(pins):
-    failures += 1
-    failed.add(name)
-    print(f"::error file={root / name}::{problem}")
-pin_problems = check_pins(sources, GRYPE, GRYPE_FLOOR, compose)
-for problem in pin_problems:
-    print(f"::error::{problem}")
-if failures or pin_problems:
-    print(f"{failures} wiring problem(s) across {len(failed)} workflow(s) "
-          f"and {len(pin_problems)} pin diagnostic(s) ❌")
+if failures:
+    print(f"{failures} wiring problem(s) across {len(failed)} workflow(s) ❌")
     sys.exit(1)
 print(f"{len(VERIFY + RELEASE)} workflow(s) wire the Grype gate ✅")
 
@@ -685,7 +632,7 @@ print(f"{len(VERIFY + RELEASE)} workflow(s) wire the Grype gate ✅")
 # divergence.
 escaped = 0
 for name in VERIFY:
-    doc = yaml.safe_load(sources[name])
+    doc = loaded[name]
     caught = total = 0
     for label, mutant in mutants(doc):
         total += 1
@@ -695,30 +642,10 @@ for name in VERIFY:
             caught += 1
         else:
             print(f"::error::mutant of {name} not caught: {label}")
-    # A lone workflow cannot drift from itself: re-pin a copy to
-    # another valid SHA, one that differs from the clean pin, and check
-    # the pair
-    total += 1
-    other = "2206d754f65f1a90f57b49be546712c5f594def2"  # v0.3.3
-    if metadata_pin(doc) == other:
-        other = "0" * 40
-    mutant = copy.deepcopy(doc)
-    step(mutant["jobs"][METADATA_JOB]["steps"], "id", METADATA_STEP)[
-        "uses"] = f"{METADATA}@{other}"
-    if check_shared_pin({name: metadata_pin(doc),
-                         f"{name} (re-pinned)": metadata_pin(mutant)}):
-        caught += 1
-    else:
-        print(f"::error::mutant of {name} not caught: "
-              f"repository-metadata-action on {other} beside the clean one")
     print(f"Mutants of {name} caught: {caught}/{total}")
     escaped += total - caught
-pin_mutants = pin_self_tests(sources, GRYPE, GRYPE_FLOOR, compose)
-for problem in pin_mutants:
-    print(f"::error::{problem}")
-if escaped or pin_mutants:
+if escaped:
     sys.exit(1)
-print(f"{GRYPE} pin self-tests passed")
 PYEOF
 
 # Drive the extracted detection validation step against the values it

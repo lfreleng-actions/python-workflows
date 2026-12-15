@@ -13,7 +13,7 @@
 # python-build, whose embedded copy of build-metadata-action can
 # disagree with the pinned one. This script holds that: one
 # python-metadata job, needing the job it should; the metadata step
-# with the same pin, version comment, id and with: block in all four;
+# with the same id and with: block in all four;
 # the job's build_version output; the requires-python fallback warning,
 # and in the standard workflows the matrix check; and every consumer
 # wired to the job. It then mutates a copy of each workflow in each way
@@ -29,13 +29,12 @@
 # python-build-action embeds a copy as well, and runs it unless it is
 # given the project's metadata. The script holds python-metadata to
 # publishing the name, version, versioning type and dynamic provider,
-# every python-build-action call to passing them on, and the action's
-# pin to a release that takes them.
+# and every python-build-action call to passing them on.
 #
 # testing.yaml runs the same step on tests/fixtures/mixed-markers, a
 # Python project beside a package.json. The script holds that step to
-# the workflows' pin, version comment and with: block, bar
-# path_prefix, so the copy cannot drift, and mutates it the same way.
+# the workflows' with: block except for path_prefix, and mutates it
+# the same way.
 #
 # Usage: bash tests/test-python-metadata.sh [<workflows-dir>]
 #
@@ -58,28 +57,16 @@ if ! python3 -c 'import yaml' 2>/dev/null; then
 fi
 
 # '-I' keeps the working directory off sys.path.
-python3 -IB - "${workflows}" "${script_dir}" <<'PYEOF'
+python3 -IB - "${workflows}" <<'PYEOF'
 import copy
 import pathlib
 import re
 import sys
-from functools import partial
 
 import yaml
 
-sys.path.insert(0, sys.argv[2])
-from action_pins import check_pins, pin_self_tests
-
-compose = partial(yaml.compose, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
-
 METADATA = "lfreleng-actions/build-metadata-action"
-# This release resolves the Python matrix from live release data.
-METADATA_FLOOR = (0, 13, 2)
 BUILD = "lfreleng-actions/python-build-action"
-# From this release the action holds a pushed tag to the version it is
-# handed; an older one reads the project again for that, with two
-# further actions.
-BUILD_FLOOR = (2, 2, 1)
 SBOM = "lfreleng-actions/sbom-action"
 AUDIT = "lfreleng-actions/python-audit-action"
 # Split so a workflow running this script leaves the expressions
@@ -563,15 +550,13 @@ def mutants(name, doc):
 root = pathlib.Path(sys.argv[1])
 failures = 0
 loaded = {}
-sources = {}
 for name in WORKFLOWS:
     path = root / name
     if not path.is_file():
         print(f"::error::{path} is missing")
         failures += 1
         continue
-    sources[name] = path.read_text(encoding="utf-8")
-    doc = yaml.safe_load(sources[name])
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     loaded[name] = doc
     problems = check(name, doc)
     for problem in problems:
@@ -596,8 +581,7 @@ if not testing_path.is_file():
     print(f"::error::{testing_path} is missing")
     failures += 1
 else:
-    sources[TESTING] = testing_path.read_text(encoding="utf-8")
-    doc = yaml.safe_load(sources[TESTING])
+    doc = yaml.safe_load(testing_path.read_text(encoding="utf-8"))
     problems = check_testing(doc)
     for problem in problems:
         print(f"::error file=.github/workflows/{TESTING}::{problem}")
@@ -613,15 +597,6 @@ else:
         print(f"Mutants of {TESTING} caught: {caught}/{total}")
         failures += total - caught
 
-for action, floor in ((METADATA, METADATA_FLOOR), (BUILD, BUILD_FLOOR)):
-    pin_problems = check_pins(sources, action, floor, compose)
-    if not pin_problems and not failures:
-        pin_problems = pin_self_tests(sources, action, floor, compose)
-        if not pin_problems:
-            print(f"{action} pin self-tests passed")
-    for problem in pin_problems:
-        print(f"::error::{problem}")
-    failures += len(pin_problems)
 if failures:
     print(f"{failures} problem(s) in the Python metadata contract ❌")
     sys.exit(1)

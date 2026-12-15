@@ -12,8 +12,7 @@
 # one call to the action, placed before the script is validated or
 # run; that the call carries the expected condition, compared without
 # regard to whitespace, and passes the organisation's fallback switch
-# and nothing else; that no job without the script calls the action;
-# and that every call shares one pinned commit with a version comment.
+# and nothing else; and that no job without the script calls the action.
 # It then mutates a copy of each workflow in each way the check must
 # catch and expects each mutant to fail, so a check that silently
 # passes everything fails here too.
@@ -39,23 +38,15 @@ if ! python3 -c 'import yaml' 2>/dev/null; then
 fi
 
 # '-I' keeps the working directory off sys.path.
-python3 -IB - "${workflows}" "${script_dir}" <<'PYEOF'
+python3 -IB - "${workflows}" <<'PYEOF'
 import copy
 import pathlib
 import re
 import sys
-from functools import partial
 
 import yaml
 
-sys.path.insert(0, sys.argv[2])
-from action_pins import check_pins, pin_self_tests
-
-compose = partial(yaml.compose, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
-
 APT = "lfreleng-actions/apt-https-enforce-action"
-# The first release, which takes http_fallback_override.
-APT_FLOOR = (0, 0, 1)
 WORKFLOWS = ("build-test-multiarch.yaml", "build-test-release-multiarch.yaml")
 RUN = "Run setup script"
 VALIDATE = "Validate setup script path"
@@ -217,15 +208,13 @@ def accepted(doc):
 root = pathlib.Path(sys.argv[1])
 failures = 0
 loaded = {}
-sources = {}
 for name in WORKFLOWS:
     path = root / name
     if not path.is_file():
         print(f"::error::{path} is missing")
         failures += 1
         continue
-    sources[name] = path.read_text(encoding="utf-8")
-    doc = yaml.safe_load(sources[name])
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     loaded[name] = doc
     problems = check(doc)
     for problem in problems:
@@ -249,14 +238,6 @@ for name, doc in loaded.items():
             print(f"::error::{name} {label} rejected: {found}")
             failures += 1
 
-pin_problems = check_pins(sources, APT, APT_FLOOR, compose)
-if not pin_problems and not failures:
-    pin_problems = pin_self_tests(sources, APT, APT_FLOOR, compose)
-    if not pin_problems:
-        print(f"{APT} pin self-tests passed")
-for problem in pin_problems:
-    print(f"::error::{problem}")
-failures += len(pin_problems)
 if failures:
     print(f"{failures} problem(s) in the setup script APT contract ❌")
     sys.exit(1)

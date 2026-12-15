@@ -1,0 +1,13 @@
+---
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 The Linux Foundation
+
+minimums:
+  # Validate-only mode, escaped log values, and retried installation.
+  lfreleng-actions/grype-scan-action: v0.6.2
+  # Resolves the Python matrix from live release data.
+  lfreleng-actions/build-metadata-action: v0.13.2
+  # Uses the supplied version even when a tag was pushed.
+  lfreleng-actions/python-build-action: v2.2.1
+  # First release; supports http_fallback_override.
+  lfreleng-actions/apt-https-enforce-action: v0.0.1
