@@ -6,13 +6,15 @@
 #
 # Reproduces the canonical Linux Foundation Python release pipeline. The
 # repository-metadata job runs in parallel as an informational step.
-# After python-build the jobs in { } run in parallel (none gates
-# another, so all failures surface); the publish chain then gates on
-# all of them:
+# After python-build, tests and the release audit branches run in
+# parallel; release attachment waits for every required check:
 #   tag-validate -> python-metadata -> python-build ->
-#   { tests | audit | sbom -> grype }
-#     -> test-pypi -> pypi -> attach-artefacts -> promote-release
+#   { tests | attest-sign -> audit | sbom -> grype }
+#   -> attach-artefacts -> promote-release
 #   python-build -> cbom
+#
+# PyPI publishing is caller-owned and runs after this workflow
+# completes.
 #
 # python-metadata resolves the Python versions the project supports:
 # the tests and audit jobs run one leg per version, and the build and
@@ -1100,19 +1102,14 @@ jobs:
   python-tests:
     name: 'Python Tests'
     runs-on: 'ubuntu-latest'
-    # Deferred until the audit operations (python-audit and Grype) pass,
-    # so the expensive test matrix is skipped when either audit step
-    # fails. Disabled audit/SBOM jobs report 'skipped' and do not block
-    # the tests, but the direct sbom check keeps a genuine SBOM failure
-    # (which also skips Grype) gating the tests as before.
+    # Tests use the checked-out project, not the signed build artefact.
+    # Run alongside audits; attach-artefacts still gates the release
+    # on every required check.
     needs:
       - 'python-metadata'
       - 'python-build'
-      - 'python-audit'
-      - 'sbom'
-      - 'grype'
     # yamllint disable-line rule:line-length
-    if: ${{ !cancelled() && needs.python-build.result == 'success' && (needs.python-audit.result == 'success' || (needs.python-audit.result == 'skipped' && !inputs.audit_enabled)) && (needs.sbom.result == 'success' || (needs.sbom.result == 'skipped' && !inputs.sbom_enabled)) && (needs.grype.result == 'success' || (needs.grype.result == 'skipped' && (!inputs.grype_enabled || !inputs.sbom_enabled))) && inputs.tests_enabled }}
+    if: ${{ !cancelled() && needs.python-build.result == 'success' && inputs.tests_enabled }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.python-metadata.outputs.matrix_json) }}

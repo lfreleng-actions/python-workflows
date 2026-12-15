@@ -7,13 +7,15 @@
 # Reproduces the canonical Linux Foundation Python release pipeline,
 # fanned out across an architecture matrix (x64 + arm64 by default). The
 # repository-metadata job runs in parallel as an informational step.
-# After python-build, audit and the SBOM/Grype scan run in parallel;
-# python-tests is deferred until they pass, then the release is promoted.
+# After python-build and signing, tests, audit and SBOM/Grype run in
+# parallel; release attachment waits for every required check.
 # PyPI publishing is performed by the CALLER (see the attach-artefacts
 # note below):
 #   tag-validate -> python-metadata -> python-build (matrixed) ->
-#   { python-audit (matrixed) | sbom (per-arch, scans in-leg) } ->
-#   python-tests -> attach-artefacts -> promote-release
+#   attest-sign ->
+#   { python-tests (matrixed) | python-audit (matrixed) |
+#     sbom (per-arch, scans in-leg) } ->
+#   attach-artefacts -> promote-release
 #   python-build -> cbom
 #
 # Each matrixed build/test/audit job runs on a 2-D matrix of architecture
@@ -1312,20 +1314,15 @@ jobs:
   # python-metadata to surface every failure on a PR.)
   python-tests:
     name: 'Tests ${{ matrix.target.arch }} py${{ matrix.python-version }}'
-    # Deferred until the audit operations (python-audit and the SBOM
-    # job, whose in-leg Grype scan fails it) pass, so the expensive
-    # test matrix is skipped on audit failure. Disabled audit/SBOM jobs
-    # report 'skipped' and do not block the tests, but the direct sbom
-    # check keeps a genuine SBOM or Grype failure gating the tests.
-    # attest-sign runs first so no test code runs before signing.
+    # Keep signing ahead of project test code, but do not wait for
+    # audits. attach-artefacts still gates the release on every
+    # required check.
     needs:
       - 'python-metadata'
       - 'python-build'
       - 'attest-sign'
-      - 'python-audit'
-      - 'sbom'
     # yamllint disable-line rule:line-length
-    if: ${{ !cancelled() && needs.python-build.result == 'success' && needs.attest-sign.result == 'success' && (needs.python-audit.result == 'success' || (needs.python-audit.result == 'skipped' && !inputs.audit_enabled)) && (needs.sbom.result == 'success' || (needs.sbom.result == 'skipped' && !inputs.sbom_enabled)) && inputs.tests_enabled }}
+    if: ${{ !cancelled() && needs.python-build.result == 'success' && needs.attest-sign.result == 'success' && inputs.tests_enabled }}
     strategy:
       fail-fast: false
       matrix:

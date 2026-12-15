@@ -57,7 +57,6 @@ class ReleaseDependencies(unittest.TestCase):
     def assert_condition(self, job, expected):
         self.assertEqual(" ".join(job["if"].split()), expected)
 
-    @unittest.expectedFailure
     def test_single_arch_tests_start_after_build(self):
         job = self.workflows[""]["python-tests"]
         self.assertEqual(needs(job), {"python-metadata", "python-build"})
@@ -66,7 +65,6 @@ class ReleaseDependencies(unittest.TestCase):
         )
         self.assertIs(job["strategy"]["fail-fast"], False)
 
-    @unittest.expectedFailure
     def test_multiarch_tests_wait_only_for_build_and_signing(self):
         job = self.workflows["-multiarch"]["python-tests"]
         self.assertEqual(

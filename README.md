@@ -47,17 +47,32 @@ python-metadata -> python-build ->
   { python-tests | python-audit | sbom -> grype | cbom }
 ```
 
-The release variants wrap this with `tag-validate` up front and a
-release-promotion chain at the end. They also **defer `python-tests`
-until `python-audit` and `grype` have both passed**, so a failing audit
-skips the expensive test matrix and never reaches release promotion:
+The release variants add tag validation and a release-promotion chain.
+Tests run alongside the audits, so an audit failure no longer saves
+runner time by skipping the test matrix. Release attachment still waits
+for every required check and blocks on failures under the existing
+permit-failure policies.
+
+Single-architecture releases:
 
 ```text
 tag-validate -> python-metadata -> python-build ->
-  { attest-sign -> python-audit | sbom -> grype }
-  -> python-tests -> attach-artefacts -> promote-release
+  { python-tests | attest-sign -> python-audit | sbom -> grype }
+  -> attach-artefacts -> promote-release
 python-build -> cbom
 ```
+
+Multi-architecture releases run signing before tests and audits:
+
+```text
+tag-validate -> python-metadata -> python-build -> attest-sign ->
+  { python-tests | python-audit | sbom (includes Grype) }
+  -> attach-artefacts -> promote-release
+python-build -> cbom
+```
+
+CBOM is informational and gates neither release chain. The caller runs
+Test PyPI and PyPI publishing after the reusable workflow completes.
 
 The release variants also keep the project's build code away from the
 OIDC token that attestation and signing use. `python-build` builds with
