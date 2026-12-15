@@ -163,7 +163,9 @@ jobs:
   # hands python-build-action what that job read, and names the build
   # artefact for python-audit-action, and
   # tests/test-setup-script-apt.sh, which proves every multi-arch job
-  # that runs setup_script switches APT to HTTPS first.
+  # that runs setup_script switches APT to HTTPS first; and
+  # tests/test-release-dependencies.sh, which proves release tests run
+  # alongside audits without weakening release gates.
   grype-gate-wiring:
     name: 'Test: Grype gate wiring'
     runs-on: ubuntu-latest
@@ -244,6 +246,12 @@ jobs:
             exit 1
           fi
           echo "Setup script APT wiring correct ✅" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 'Assert release tests run independently of audits'
+        shell: bash
+        run: |
+          # Check test scheduling and the independent release gates
+          bash tests/test-release-dependencies.sh
 
   # The workflows declare project_type: python, so a Python project
   # beside a higher-ranked marker file (here a package.json) still
